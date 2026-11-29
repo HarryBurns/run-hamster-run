@@ -112,6 +112,14 @@ module.exports = async function presence(ctx) {
     await frames(3);
     const s0 = await st('plusha');
     expect(s0 && s0.state === 'present', 'утром Плюши нет дома', s0);
+    // встать рядом с ней — чтобы она была в кадре и на телефоне (вне кадра уходят сразу — это другой случай)
+    await ev(() => {
+      const sc = window.__dev.scenes.home_plusha,
+        g = sc.actors.find((q) => q.id === 'plusha');
+      sc.p.f = g.f;
+      sc.p.x = g.x + 60;
+    });
+    await frames(30);
     // хомячок у неё в гостях — хозяйка держится дома (удержание host); снимем его, как будто она ушла по делам
     await ev(() => {
       window.__dev.npc.release('plusha', 'host');
@@ -120,7 +128,10 @@ module.exports = async function presence(ctx) {
     await frames(3);
     const s1 = await st('plusha');
     expect(s1 && s1.state === 'leaving', 'Плюша пропала из дома, а не пошла к двери', s1);
-    expect((await ev(() => window.__dev.npc.now('plusha').scene)) === 'home_plusha', 'пока идёт к двери — уже на улице');
+    expect(
+      (await ev(() => window.__dev.npc.now('plusha').scene)) === 'home_plusha',
+      'пока идёт к двери — уже на улице',
+    );
     await until(() => !window.__dev.npc.state('plusha'), undefined, { timeout: 30000 });
     await ev(() => window.__dev.npc.free('plusha'));
   });

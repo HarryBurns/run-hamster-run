@@ -3,7 +3,7 @@
   "private": true,
   "description": "Пушистая жизнь — инструменты разработки (сама игра без сборки и без зависимостей)",
   "scripts": {
-    "serve": "python -m http.server 8765",
+    "serve": "node dev/serve.js 8765",
     "check": "node dev/deps.js && node dev/test_saves.js && node dev/test_goals.js && node dev/balance.js && node dev/gender_lint.js",
     "npc": "node dev/npc_check.js",
     "smoke": "node dev/smoke.js http://localhost:8765",

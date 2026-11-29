@@ -1213,7 +1213,8 @@ export default createTopDownScene({
 
 ## 10. Проверка
 
-Сервер: `python3 -m http.server 8765` из корня.
+Сервер: `node dev/serve.js` (`npm run serve`; порт 8765, корень репозитория). `python3 -m http.server` годится, чтобы просто
+поиграть, но не для полного автотеста: под нагрузкой двух браузеров он отказывает в соединениях (`ERR_CONNECTION_REFUSED`).
 
 | Команда | Что проверяет |
 |---|---|

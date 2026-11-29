@@ -167,8 +167,9 @@ Settings → Pages → *Deploy from a branch* → ветка `main`, папка 
 
 ## Проверки
 
-Нужны Node.js и Playwright с Chromium (`npm i -g playwright && npx playwright install chromium`). Сервер — как
-в «Запуске», например `python3 -m http.server 8765`; адрес передаётся первым аргументом.
+Нужны Node.js и Playwright с Chromium (ставятся в папку проекта, см. ниже). Сервер — как
+в «Запуске», но для автотеста лучше свой — `node dev/serve.js 8765` (питоновский под нагрузкой теряет соединения);
+адрес передаётся первым аргументом. Поставить инструменты: `npm install && npx playwright install chromium`.
 
 | Команда | Что делает | Сколько идёт |
 |---|---|---|
