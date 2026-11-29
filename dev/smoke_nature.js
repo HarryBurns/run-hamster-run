@@ -476,12 +476,17 @@ module.exports = async function nature(ctx) {
         const d = window.__dev,
           sc = d.locations.cove,
           m = await import('/js/locations/cove.js');
+        // на камне её нет: пока плавает, она «занята своим» вдали (hold.off — её рисует локация, подойти нельзя)
+        const off = () => {
+          const n = sc.npcs.find((q) => q.id === 'pearl');
+          return n.hidden || !!(n.hold && n.hold.off);
+        };
         m.debugPearl(true);
         await new Promise((q) => setTimeout(q, 400));
-        const swim = { ...m.debugPearl(), hidden: sc.debugNpc('pearl').hidden };
+        const swim = { ...m.debugPearl(), hidden: off() };
         sc.debugTeleport(19, 16);
         await new Promise((q) => setTimeout(q, 400));
-        return { swim, back: m.debugPearl().on, hidden: sc.debugNpc('pearl').hidden };
+        return { swim, back: m.debugPearl().on, hidden: off() };
       });
       expect(pearl.swim.on && pearl.swim.at && pearl.swim.hidden, 'Жемчужинка не плавает', pearl);
       expect(!pearl.back && !pearl.hidden, 'Жемчужинка не вернулась на камень, когда подошла', pearl);

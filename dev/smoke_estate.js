@@ -61,6 +61,7 @@ module.exports = async function estate(ctx) {
         a.x = a.tx = door.x > 600 ? 220 : 1000;
         a.wait = 99;
       }
+      window.__dev.npc.moved(); // переставили сами — для сторожа «щелчков» это не прыжок
       sc.standUp();
       sc.p.path = [];
       sc.p.f = door.f;
@@ -103,6 +104,7 @@ module.exports = async function estate(ctx) {
           if (a.f === it.floor && Math.abs(a.x - it.x) < 140) a.x = a.tx = it.x > 600 ? 220 : 900;
           a.wait = 99;
         }
+        window.__dev.npc.moved(); // переставили сами — для сторожа «щелчков» это не прыжок
         sc.standUp();
         sc.p.path = [];
         sc.p.f = it.floor;
@@ -171,6 +173,7 @@ module.exports = async function estate(ctx) {
       const sc = window.__dev.scene;
       sc.actors[0].x = sc.actors[0].tx = 1000;
       sc.actors[0].wait = 99;
+      window.__dev.npc.moved();
       sc.p.x = 110;
     });
     await page.keyboard.press('KeyE');
@@ -474,7 +477,7 @@ module.exports = async function estate(ctx) {
         const n = window.__dev.World.npcs.find((q) => q.id === id),
           T = 48,
           far = (c) => Math.round(Math.hypot(n.x / T - c[0] - 0.5, n.y / T - c[1] - 0.5));
-        return { home: far(n.home), hang: far(n.hang), hidden: n.hidden, inside: n.inside };
+        return { home: far(n.home), hang: far(n.hang), hidden: n.hidden, inside: n.state === 'absent' };
       }, id);
     const reenter = async (h) => {
       await ev(() => window.__dev.go('villa'));
@@ -527,7 +530,7 @@ module.exports = async function estate(ctx) {
     await closeAll();
     // кроме гостей отеля (номер, бассейн — data/hotel.js): их день — в отеле, они не на улице и не дома
     const hidden = await ev(async () => {
-      const Q = await import('/js/core/queries.js');
+      const Q = await import('/js/core/state.js');
       return window.__dev.World.npcs
         .filter((n) => n.hidden && (Q.npcPlace(n.id) || {}).where !== 'hotel')
         .map((n) => n.id);
@@ -540,13 +543,13 @@ module.exports = async function estate(ctx) {
     const streets = () =>
       ev(async () => {
         const D = await import('/js/data/index.js'),
-          Q = await import('/js/core/queries.js'),
+          Q = await import('/js/core/state.js'),
           s = window.__dev.G.state,
           hosts = D.guestHosts(D.TASK_BY_ID[s.mail.task], s.day),
           npcs = window.__dev.World.npcs;
         return {
           hosts,
-          waiting: npcs.filter((n) => hosts.includes(n.id)).every((n) => n.hidden && n.inside),
+          waiting: npcs.filter((n) => hosts.includes(n.id)).every((n) => n.hidden && n.state === 'absent'),
           out: npcs.filter((n) => !n.hidden).map((n) => n.id),
           hotel: npcs.filter((n) => n.hidden && (Q.npcPlace(n.id) || {}).where === 'hotel').map((n) => n.id),
         };

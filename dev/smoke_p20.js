@@ -48,7 +48,15 @@ module.exports = async function p20(ctx) {
     await toHotel('snow');
     expect((await here(2)) === 1, 'в лёгкий снежок аниматор у бассейна');
     await ev(() => window.__dev.weather('snow', 2));
-    await frames(2);
+    // с крыши в холл — другой этаж: на глазах она тает (engine/presence.js, FADE) и проявляется в холле
+    await L.until(
+      () => {
+        const h = window.__dev.scenes.hotel.here().filter((a) => a.id === 'hlopushka');
+        return h.length === 1 && h[0].f === 0;
+      },
+      undefined,
+      { timeout: 5000 },
+    ).catch(() => {});
     expect((await here(0)) === 1 && (await here(2)) === 0, 'в метель аниматор в холле');
     await L.closeAll();
     await ev(() => window.__dev.weather());

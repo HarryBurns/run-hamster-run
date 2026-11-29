@@ -98,8 +98,12 @@ export function stepPresence(a, due, here, env, dt) {
   a.fade -= dt / FADE;
   if (a.fade <= 0) gone(a, due);
 }
-/** Забыть расстановку (хомячок ушла из сцены): в следующий раз все встанут по местам сразу. */
+/**
+ * Забыть расстановку (хомячок вошла в сцену или ушла из неё): в следующий раз все встанут по местам сразу. Сторож
+ * «щелчков» тоже начинает сначала — даже если это вход в ту же сцену (__dev.go в лес, будучи в лесу).
+ */
 export function resetPresence(list) {
+  lastScene = null;
   for (const a of list) {
     a.state = undefined;
     a.fade = 1;
@@ -113,6 +117,10 @@ export const pops = [];
 let lastScene = null,
   lastSeen = new Map(),
   graceT = 0;
+/** Сторож, забудь прошлый кадр: жителей переставил автотест (__dev.npc.moved) — это не «щелчок» игры. */
+export function forgetWatch() {
+  lastScene = null;
+}
 /**
  * Сторож «никто не исчез на глазах». Сцена зовёт его каждый кадр со списком своих жителей:
  * [{ key, id, x, y, shown, alpha, inView, atDoor }] (x, y — в единицах сцены; jump — сколько единиц за кадр считать
@@ -132,9 +140,12 @@ export function watchPresence(scene, list, dt, jump = 150) {
     if (!p || graceT > 0 || G.modal) continue;
     const solid = (r) => r.shown && r.alpha > 0.5 && r.inView;
     let kind = null;
-    if (solid(p) && !q.shown && !p.atDoor) kind = 'исчез';
+    // исчез — только если место, где он стоял, всё ещё в кадре (камеру унесло — например, хомячка перенесли — не в счёт)
+    if (solid(p) && !q.shown && q.inView && !p.atDoor) kind = 'исчез';
     else if (!p.shown && solid(q) && !q.atDoor) kind = 'появился';
-    else if (solid(p) && solid(q) && Math.hypot(q.x - p.x, q.y - p.y) > jump) kind = 'перепрыгнул';
+    // прыжок — дальше, чем можно пройти за этот кадр (под нагрузкой кадр бывает долгим: 400 единиц в секунду — с запасом
+    // и для бегущих по кругу на празднике)
+    else if (solid(p) && solid(q) && Math.hypot(q.x - p.x, q.y - p.y) > Math.max(jump, 400 * dt)) kind = 'перепрыгнул';
     if (kind && pops.length < 50)
       pops.push({
         id: q.id,
@@ -142,6 +153,7 @@ export function watchPresence(scene, list, dt, jump = 150) {
         scene,
         x: Math.round(p.shown ? p.x : q.x),
         y: Math.round(p.shown ? p.y : q.y),
+        to: kind === 'перепрыгнул' ? [Math.round(q.x), Math.round(q.y)] : undefined, // куда (для разбора)
         minutes: Math.floor(G.state.minutes),
       });
   }

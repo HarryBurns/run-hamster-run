@@ -249,7 +249,7 @@ function watchResidents(sc, dt) {
       id: n.id,
       x: n.x,
       y: n.y,
-      shown: residentOn(n),
+      shown: !n.hidden, // занят своим вдали (русалочка уплыла — её рисует локация) — не «исчез»
       alpha: n.fade,
       inView: inView(sc, n),
       atDoor: doors.some((d) => near(n, d)) || near(n, sc.p),
@@ -281,6 +281,10 @@ export function walkOutWith(sc, id, to = null) {
   n.moving = false;
   n.path = [];
   n.exit = null;
+  // он уже здесь — вышел вместе с хомячком (автомат не ставит его «пришедшим» к двери и не сбивает его дело lead)
+  n.state = 'present';
+  n.fade = 1;
+  n.away = null;
   n.wait = 0.5; // постоял рядом — и пошёл
   n.lead = to ? { x: to.x, y: to.y } : null;
   return true;
@@ -317,7 +321,9 @@ export function drawResident(n, t) {
     const i = fr - WALK_FRAMES,
       time = i < 0 ? 0 : Math.asin((((i + 0.5) / IDLE_FRAMES) * 2 - 1) * 0.9) / 2.2;
     const pose = { dir: faceDir(n), time, walk: i < 0 ? (fr + 0.5) / WALK_FRAMES : null, blink: shut };
-    s = SP.get(key, [-66 * sc, (rain && rain.umbrella ? -166 : -124) * sc, 66 * sc, 12 * sc], (c) => {
+    // зонтик держат справа: купол — до x = 94 (drawUmbrella), рамка шире, иначе край купола срезан в кэше
+    const um = rain && rain.umbrella;
+    s = SP.get(key, [-66 * sc, (um ? -166 : -124) * sc, (um ? 100 : 66) * sc, 12 * sc], (c) => {
       drawHamster(c, 0, 0, sc, npcLook(n.id, fest, rain), pose);
       if (rain && rain.umbrella) drawUmbrella(c, sc, rain.umbrella);
     });

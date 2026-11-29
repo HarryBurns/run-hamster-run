@@ -214,8 +214,8 @@ module.exports = async function cust20(ctx) {
     m0 = await mins();
     await ctx.wait(1300);
     expect((await mins()) > m0, 'после нажатия часы стоят', [m0, await mins()]);
-    // 29 с без касаний — часы ещё идут
-    await ev(() => window.__dev.F.pauseIdleFor(29));
+    // 28 с без касаний (+1,2 с ожидания — меньше 30) — часы ещё идут (было 29: 29 + 1,2 > 30, шаг падал, если успевал)
+    await ev(() => window.__dev.F.pauseIdleFor(28));
     await ctx.wait(1200);
     expect(!(await info()).on, 'часы встали раньше 30 с', await info());
     // 2) окно браузера потеряло фокус — стоят часы и мир, без плашки; клавиша снимает и доходит до игры

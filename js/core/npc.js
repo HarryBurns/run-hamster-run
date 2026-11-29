@@ -145,6 +145,15 @@ export function npcDue(id) {
   if (!h || plan.rule === 'guest') return plan;
   return heldPlace(h, 'leaving') || plan;
 }
+/**
+ * Житель уже идёт к себе домой (ему пора домой, а он ещё на улице — шагает к своей двери, engine/presence.js). Дверь
+ * его домика пускает так, будто он уже дома: войдёшь — он внутри (features/visits.js).
+ */
+export function npcHeadingHome(id) {
+  if (npcHeld(id) !== 'leaving') return false;
+  const d = npcDue(id);
+  return !!d && !!d.house && d.scene === d.house && d.visible;
+}
 /** Место жителя вида kind («как будто он дома»: 'home') по сегодняшнему состоянию — для удержаний. */
 export const npcPlaceAs = (id, kind, o = {}) => makePlace(id, context(), o.rule || kind, kind, o);
 

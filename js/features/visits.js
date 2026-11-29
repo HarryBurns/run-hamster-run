@@ -19,6 +19,7 @@ import {
   npcPlace,
   npcWhere,
   npcAtHome,
+  npcHeadingHome,
   holdNpc,
   npcPlaceAs,
   playerLook,
@@ -53,8 +54,9 @@ export async function visitHome(id, ctx = {}) {
   const npc = NPC_BY_ID[id],
     home = NPC_HOME[id],
     fr = S().friends[id],
-    place = npcPlace(id), // одно правило «где житель сейчас» (core/queries.js)
-    where = npcWhere(id);
+    place = npcPlace(id), // одно правило «где житель сейчас» (core/npc.js)
+    // уже идёт к себе домой («Заходи ко мне сегодня!», вечер) — дверь пускает, как будто он дома: внутри он уже есть
+    where = npcHeadingHome(id) ? 'home' : npcWhere(id);
   if (where === 'guest') {
     toast(`Здесь живёт ${npc.name}. А сейчас ${pron(npc)} ${npcAwayWords(id)}!`);
     return;

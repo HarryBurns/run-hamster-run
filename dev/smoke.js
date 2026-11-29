@@ -1664,7 +1664,9 @@ const runParallel = () => {
         if (pops.length)
           throw new Error(
             'житель на глазах ' +
-              pops.map((q) => `${q.kind}: ${q.id} в «${q.scene}» (${q.x}, ${q.y}) в ${q.minutes} мин`).join('; '),
+              pops
+                .map((q) => `${q.kind}: ${q.id} в «${q.scene}» (${q.x}, ${q.y})${q.to ? ' → (' + q.to + ')' : ''} в ${q.minutes} мин`)
+                .join('; '),
           );
       } catch (e) {
         // строка шага в dev/*.js, где упало (с SMOKE_VERBOSE) — чтобы не перезапускать ради неё
@@ -2749,6 +2751,7 @@ const runParallel = () => {
         ev((x) => {
           const sc = window.__dev.scenes.demo_house;
           sc.actors[0].x = sc.actors[0].tx = 1040;
+          window.__dev.npc.moved(); // переставили сами — не «щелчок» для сторожа
           sc.actors[0].wait = 99;
           sc.standUp();
           sc.p.path = [];

@@ -29,7 +29,7 @@ import * as topdown from './engine/topdown/index.js';
 import { pixStats } from './core/pixcache.js';
 import { weatherNow, weatherAt, forecast } from './core/queries.js';
 import * as npc from './core/npc.js';
-import { pops as presencePops } from './engine/presence.js';
+import { pops as presencePops, forgetWatch } from './engine/presence.js';
 import { devGames, devToasts } from './core/dev.js';
 import { PLANTS, hasFruit, plantInSeason, gather } from './locations/common/plants.js';
 import * as Tower from './interiors/tower.js';
@@ -286,6 +286,8 @@ export function installDevHooks({ F }) {
       },
       free: (id) => npc.releaseNpc(id, 'put'),
       pops: () => presencePops.splice(0),
+      /** Шаг автотеста сам переставил жителей (x = …) — сторож «щелчков» начинает с чистого листа. */
+      moved: forgetWatch,
       state(id) {
         const sc = loop.scene();
         const a = sc && (sc.npcs || sc.actors || []).find((q) => q.id === id && !q.guest && q.state !== 'absent');

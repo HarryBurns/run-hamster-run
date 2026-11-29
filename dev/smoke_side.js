@@ -199,7 +199,7 @@ module.exports = async function side(ctx) {
             p.x = b.x - 300;
             p.dir = 1;
             sc.liftY = y;
-            const g = { id: 'plusha', act: 'npc:plusha', ph: 1, x: b.x, f: b.f, tx: b.x, wait: 99, dir: 1, walkT: 0 };
+            const g = { id: 'plusha', act: 'npc:plusha', ph: 1, x: b.x, f: b.f, tx: b.x, wait: 99, dir: 1, walkT: 0, free: true };
             g.happy = 0;
             g.roam = null;
             sc.cam.snap(b.x, y - 110);

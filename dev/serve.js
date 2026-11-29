@@ -59,11 +59,19 @@ function serve(req, res) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('404');
         return;
       }
+      // заголовки кэша — как у python -m http.server (только Last-Modified и ответ 304): с «Cache-Control: no-cache»
+      // service worker при установке переспрашивает сервер о каждом из ~300 файлов, и шаг автотеста «без сети»
+      // (dev/smoke_pwa.js) отключал сеть раньше, чем звуки попадали в кэш
+      const mod = new Date(Math.floor(st2.mtimeMs / 1000) * 1000),
+        since = Date.parse(req.headers['if-modified-since'] || '');
+      if (since && mod.getTime() <= since) {
+        res.writeHead(304).end();
+        return;
+      }
       res.writeHead(200, {
         'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
         'Content-Length': st2.size,
-        'Last-Modified': st2.mtime.toUTCString(),
-        'Cache-Control': 'no-cache', // браузер переспрашивает — после правки сразу новый файл (как GitHub Pages с ?v=)
+        'Last-Modified': mod.toUTCString(),
       });
       if (req.method === 'HEAD') res.end();
       else fs.createReadStream(file).pipe(res);
