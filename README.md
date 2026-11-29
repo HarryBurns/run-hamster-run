@@ -141,6 +141,11 @@ python3 -m http.server 8000
 Settings → Pages → *Deploy from a branch* → ветка `main`, папка `/ (root)`.
 Через минуту игра будет доступна по адресу `https://<user>.github.io/run-hamster-run/`.
 
+### Яндекс Игры
+
+Отдельная сборка для площадки [Яндекс Игры](https://yandex.ru/games/): `npm run build:yandex` → архив
+`dist/yandex-b<номер>.zip` для консоли разработчика. Что в ней иначе и как её проверить — [`docs/YANDEX.md`](docs/YANDEX.md).
+
 ### Чтобы игра не пропала (для взрослых)
 
 Игры хранятся в самом браузере. Safari на iPad может стереть данные сайта, если в игру не заходили около недели,

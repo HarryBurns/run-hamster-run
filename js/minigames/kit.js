@@ -13,6 +13,11 @@
 // Хост (host.js) кладёт это в объект host — игре ничего не надо снимать в stop() самой.
 import { el } from '../core/util.js';
 import { DEV, devGames } from '../core/dev.js';
+import { platformHeld, onPlatformHold } from '../core/platform.js';
+
+/** Мини-игра стоит: вкладка спрятана или площадка держит паузу (реклама — core/platform.js). */
+const asleep = () => (typeof document !== 'undefined' && document.hidden) || platformHeld();
+let holdSubs = null; // мини-игры, которые сейчас идут: им сказать о паузе площадки (подписка одна на все)
 
 /**
  * Картинка для правил (data: URL в <img>). o.cap — круглые концы линий, o.join: false — без круглых углов,
@@ -77,7 +82,7 @@ export function makePops(o = {}) {
 /** onCrash(err) — кадр игры падает раз за разом: хост закрывает игру. */
 export function makeKit(onCrash) {
   let dead = false,
-    hidden = typeof document !== 'undefined' && document.hidden,
+    hidden = asleep(),
     seq = 0;
   const timers = new Map(); // id → { fn, due, rest, h }
   const loops = new Set();
@@ -166,8 +171,8 @@ export function makeKit(onCrash) {
 
   // вкладку скрыли (iPad уснул, переключились) — кадры и таймеры стоят; вернулись — идут дальше с того же места
   const vis = () => {
-    if (dead || document.hidden === hidden) return;
-    hidden = document.hidden;
+    if (dead || asleep() === hidden) return;
+    hidden = asleep();
     const now = performance.now();
     if (hidden) {
       for (const L of loops) cancelAnimationFrame(L.raf);
@@ -184,6 +189,15 @@ export function makeKit(onCrash) {
     }
   };
   if (typeof document !== 'undefined') on(document, 'visibilitychange', vis);
+  // пауза площадки (реклама — core/platform.js): то же, что спрятанная вкладка; подписка одна на все мини-игры
+  if (!holdSubs) {
+    holdSubs = new Set();
+    onPlatformHold(() => {
+      for (const fn of [...holdSubs]) fn();
+    });
+  }
+  holdSubs.add(vis);
+  offs.push(() => holdSubs.delete(vis));
 
   return {
     later,

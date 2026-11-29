@@ -20,6 +20,7 @@ import { listGames, exportGame } from '../core/games.js';
 import { BUILD } from '../data/index.js';
 import { openPanel, message } from '../ui/panel.js';
 import { downloadText } from '../ui/files.js';
+import { CAN } from '../core/platform.js';
 
 const KEY = 'rhr-install';
 const HINT_AFTER = 12 * 60; // с: подсказка — не раньше, чем через 12 минут игры за раз
@@ -100,12 +101,12 @@ export function isStandalone() {
 const ownStorage = (p) => p === 'ios-safari' || p === 'ios-other' || p === 'mac-safari';
 /** Предлагать ли установку: не в приложении, ещё не ставили, и мы знаем, как здесь поставить. */
 export function canOfferInstall() {
-  if (isStandalone() || prefs().installed) return false;
+  if (!CAN.install || isStandalone() || prefs().installed) return false; // площадка (Яндекс Игры) — не предлагать
   return !!deferred || installPlatform() !== 'desktop';
 }
 /** Заставка в приложении на iPhone и iPad, игр ещё нет: подсказать перенести игру из Safari файлом. */
 export function needMoveHint() {
-  return isStandalone() && ownStorage(installPlatform());
+  return CAN.install && CAN.files && isStandalone() && ownStorage(installPlatform());
 }
 
 // ---------- окно «Игра как приложение» ----------
@@ -352,7 +353,7 @@ let played = 0,
   hintLoop = 0;
 /** Считать время игры и один раз за сеанс, в спокойную минуту (нет окон и мини-игр), показать подсказку. */
 export function startInstallHint() {
-  if (hintLoop) return;
+  if (hintLoop || !CAN.install) return;
   hintLoop = setInterval(() => {
     if (document.visibilityState !== 'visible' || !G.state) return;
     if (++played < HINT_AFTER || G.modal > 0) return;
@@ -369,6 +370,7 @@ export function startInstallHint() {
  * шаги с подменой ответов сервера видели сеть как есть; включить там — ?sw в адресе.
  */
 export function registerOffline() {
+  if (!CAN.install) return; // на площадке (Яндекс Игры) игра живёт у неё — service worker не нужен
   try {
     if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
     if (navigator.webdriver && !new URLSearchParams(location.search).has('sw')) return;

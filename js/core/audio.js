@@ -5,6 +5,11 @@
 //                       нет — мелодия сочиняется на ходу по простым правилам (TRACKS), как раньше
 //  • setAmbience({})  — окружение: шум моря, дождь, птицы, сверчки, капли
 // Всё грузится лениво — после первого нажатия (раньше браузер звук не разрешает): звуки — фоном, музыка — по треку.
+// Молчит на скрытой вкладке и пока площадка держит паузу (реклама — core/platform.js): quiet().
+import { platformHeld, onPlatformHold } from './platform.js';
+
+/** Звук сейчас нельзя: вкладка спрятана или площадка держит игру на паузе. */
+const quiet = () => (typeof document !== 'undefined' && document.hidden) || platformHeld();
 let ac = null;
 let master = null,
   sfxBus = null,
@@ -112,7 +117,7 @@ let unlocked = false;
 export function unlockAudio() {
   const a = ctx();
   if (!a) return;
-  if (a.state === 'suspended' && !document.hidden) a.resume();
+  if (a.state === 'suspended' && !quiet()) a.resume();
   if (!timer) timer = setInterval(tick, 50);
   // iPad/iPhone: проигрыватель музыки можно запускать без нажатия, только если он хоть раз заиграл от нажатия
   for (const d of decks) {
@@ -123,7 +128,7 @@ export function unlockAudio() {
     const pr = d.el.play();
     if (pr && pr.then) pr.then(() => d.busy || d.el.pause()).catch(() => {});
   }
-  if (curDeck && curDeck.el.paused && !document.hidden) playEl(curDeck);
+  if (curDeck && curDeck.el.paused && !quiet()) playEl(curDeck);
   if (!unlocked) {
     unlocked = true;
     setTimeout(loadSfx, 250); // звуки — фоном, не мешая первому кадру
@@ -132,16 +137,19 @@ export function unlockAudio() {
 // первое нажатие где угодно (заставка, окна) тоже разрешает звук — не только по холсту
 for (const ev of ['pointerdown', 'touchend', 'keydown'])
   document.addEventListener(ev, unlockAudio, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => {
+/** Вкладку спрятали или площадка попросила паузу — замолчать; всё снова можно — продолжить с того же места. */
+function hush() {
   if (!ac) return;
-  if (document.hidden) {
+  if (quiet()) {
     ac.suspend();
     if (curDeck) curDeck.el.pause();
   } else {
     ac.resume();
     if (curDeck) playEl(curDeck);
   }
-});
+}
+document.addEventListener('visibilitychange', hush);
+onPlatformHold(hush);
 
 /** Для тестов: текущая громкость на выходе { peak, rms } и состояние. */
 export function debugLevel() {
@@ -167,6 +175,7 @@ export function debugLevel() {
 export function debugAudio() {
   return {
     unlocked,
+    ctx: ac ? ac.state : null, // running | suspended (вкладка спрятана, пауза площадки — quiet())
     sfxLoaded: Object.keys(sbuf).filter((k) => sbuf[k].length).length,
     sfxNames: Object.keys(SFX_FILES).length,
     sfxFailed: [...badSfx],
@@ -475,7 +484,7 @@ const SOUNDS = {
 
 /** Нота для пианино. midi: 60 — «до» первой октавы. inst: piano | bells | squeak */
 export function playNote(midi, inst = 'piano') {
-  if (muted || document.hidden) return; // в скрытой вкладке молчим: иначе resume() разбудит и музыку
+  if (muted || quiet()) return; // в скрытой вкладке молчим: иначе resume() разбудит и музыку
   const a = ctx();
   if (!a) return;
   if (a.state !== 'running') a.resume();
@@ -502,7 +511,7 @@ export const debugHeard = () => heard.slice();
 export function sfx(name, arg) {
   heard.push(name);
   if (heard.length > 40) heard.shift();
-  if (muted || document.hidden) return; // отложенный звук не должен будить звук в фоновой вкладке
+  if (muted || quiet()) return; // отложенный звук не должен будить звук в фоновой вкладке
   if (!ac || ac.state !== 'running') {
     if (ac) ac.resume();
     else return;

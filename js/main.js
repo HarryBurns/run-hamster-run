@@ -45,6 +45,7 @@ import { preloadMinigames } from './minigames/host.js';
 import { openTitle } from './features/title.js';
 import { installDevHooks } from './devhooks.js';
 import { DEV } from './core/dev.js';
+import { platformReady, setGameplay } from './core/platform.js';
 
 const canvas = document.getElementById('game');
 const hud = document.getElementById('hud');
@@ -241,6 +242,13 @@ function startGame(fresh) {
 }
 every(0.25, F.updateSound, { needScene: false });
 every(1, updateHud);
+// площадке (Яндекс Игры — core/platform.js): идёт ли игра — сама игра, а не заставка, вступление или пауза; окна
+// занятий (магазин, рюкзак) — тоже игра
+every(
+  0.25,
+  () => setGameplay(!!G.state && !!scene() && !document.querySelector('#title, #intro') && !F.pauseInfo().world),
+  { needScene: false },
+);
 every(20, persist);
 // Отладочные хуки window.__dev (dev/smoke.js, dev/bench.js, консоль) — только на своём компьютере (localhost) или
 // с ?dev в адресе (core/dev.js); в выложенной игре их нет. F — все функции занятий (features/index.js: devAll).
@@ -259,3 +267,5 @@ openTitle({
       : startGame(false),
 });
 startLoop(canvas, { onBroken: showBroken, onGesture: unlockAudio });
+// заставка нарисована — игра готова (площадке: LoadingAPI.ready)
+requestAnimationFrame(() => requestAnimationFrame(platformReady));

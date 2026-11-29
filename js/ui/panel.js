@@ -120,6 +120,7 @@ export function openPanel(o) {
         foot.innerHTML = '';
         const list = typeof o.foot === 'function' ? o.foot(api) : o.foot;
         for (const f of list) {
+          if (!f) continue; // кнопки, которой здесь нет (CAN.files — core/platform.js), — false в списке
           const b = el('button', 'btn ' + (f.cls || ''), f.text);
           if (f.act) b.dataset.act = f.act;
           b.onclick = () => {

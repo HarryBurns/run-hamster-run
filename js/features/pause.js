@@ -6,6 +6,8 @@
 //   — вкладку или приложение спрятали (visibilitychange) или окно браузера потеряло фокус (blur): стоят и часы, и мир
 //     (слой с паузой, как под окном — ui/modals.js, openLayer; без затемнения). Звук на скрытой вкладке браузер и так
 //     глушит (core/audio.js).
+//   — площадка попросила паузу (реклама при запуске игры на Яндекс Играх — core/platform.js, onPlatformHold): стоят
+//     часы и мир, как на скрытой вкладке, и в автотесте тоже; отпустила — идут дальше.
 // Любой ввод (касание, мышь, колёсико, клавиша) или вернувшийся фокус окна — часы и мир идут дальше. Пауза ставится,
 // только когда мир идёт: окна, диалога, мини-игры, пианино, заставки и вступления на экране нет — под ними время и
 // так стоит (а мини-игры на скрытой вкладке стоят сами — minigames/kit.js). Автотест (navigator.webdriver) паузу сам
@@ -20,13 +22,14 @@ import { scene, every } from '../core/loop.js';
 import { sfx } from '../core/audio.js';
 import { openLayer } from '../ui/modals.js';
 import { openSettings } from './settings.js';
+import { onPlatformHold, platformHeld } from '../core/platform.js';
 
 /** Через сколько секунд без касаний, мыши и клавиш — часы игры стоят. */
 export const IDLE_PAUSE = 30;
 
 let auto = typeof navigator === 'undefined' || !navigator.webdriver, // ставить паузу самой (в автотесте — нет)
   close = null, // снять слой паузы (вкладка спрятана, окно без фокуса)
-  why = '', // hidden | blur | idle
+  why = '', // hidden | blur | idle | platform
   lastInput = performance.now();
 
 /** Что-то своё на экране (мини-игра, пианино, заставка, вступление): там пауза не ставится. */
@@ -51,6 +54,7 @@ function pauseNow(reason) {
 }
 function resume() {
   lastInput = performance.now();
+  if (platformHeld()) return false; // площадка держит паузу — отпустит сама (onPlatformHold)
   if (!close && !G.still) return false;
   if (close) close();
   close = null;
@@ -68,6 +72,17 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseNow('hidden');
 });
 window.addEventListener('blur', () => pauseNow('blur'));
+onPlatformHold((on) => {
+  if (!on) {
+    // отпустила: пауза её — снять; пауза «без фокуса», а фокус уже вернулся (площадка слушает его раньше нас) — тоже
+    if (why === 'platform' || (why === 'blur' && document.hasFocus())) resume();
+    return;
+  }
+  if (close || !worldRuns()) return; // окно, мини-игра, заставка — время и так стоит (мини-игры замирают сами)
+  close = openLayer({ pause: true });
+  G.still = true;
+  why = 'platform';
+});
 every(1, () => {
   // пока открыто окно или идёт мини-игра — ребёнок читает или играет: счёт «без касаний» не копится
   if (!worldRuns()) lastInput = Math.max(lastInput, performance.now() - 1000);

@@ -9,6 +9,7 @@ import { gender } from '../core/gender.js';
 import { setGender, setName } from '../core/actions.js';
 import { nameInput } from '../ui/nameinput.js';
 import { toast } from '../ui/toast.js';
+import { CAN } from '../core/platform.js';
 import { MUSIC_CREDITS, SFX_CREDITS, SYNTH_NOTE } from '../data/credits.js';
 import { openPanel, message } from '../ui/panel.js';
 import { showHelp } from './help.js';
@@ -134,7 +135,9 @@ export function openSettings() {
 }
 /** «Авторы»: вся музыка и все звуки игры — название, автор, лицензия, ссылка (текстом). */
 export function showCredits() {
-  const lic = (l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`;
+  // на площадке без внешних ссылок (Яндекс Игры — core/platform.js) лицензия — просто текстом
+  const lic = (l) =>
+    CAN.links ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>` : esc(l.name);
   const short = (u) => u.replace(/^https?:\/\//, '');
   // ссылка текстом; если она уже есть в имени автора («… (incompetech.com)») — не повторять
   const link = (c) => (c.by.includes(short(c.url)) ? '' : ` · <span class="credit-url">${esc(short(c.url))}</span>`);
@@ -156,7 +159,7 @@ export function showCredits() {
       (creativecommons.org/licenses/by/4.0). Записи пережаты потише и полегче, сама музыка не менялась.</p>
       <h3>🔔 Звуки</h3><ul class="help credits-list">${sfxs}</ul>
       <p class="muted">${esc(SYNTH_NOTE)}</p>
-      <p class="muted">Игру придумали и нарисовали кодом — без картинок. Полный список — в файле CREDITS.md.</p>`,
+      <p class="muted">Игру придумали и нарисовали кодом — без картинок.${CAN.links ? ' Полный список — в файле CREDITS.md.' : ''}</p>`,
     buttons: [{ text: 'Понятно!' }],
   });
 }

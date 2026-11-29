@@ -23,6 +23,7 @@
 "js/core/npc.js",
 "js/core/photos.js",
 "js/core/pixcache.js",
+"js/core/platform.js",
 "js/core/queries.js",
 "js/core/registry.js",
 "js/core/repair.js",

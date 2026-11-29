@@ -6,6 +6,7 @@
 // «кто ближе к зрителю».
 import { TAU, clamp, lerp, rnd, pick, seeded, readSec } from '../core/util.js';
 import { sfx } from '../core/audio.js';
+import { platformHeld } from '../core/platform.js';
 import { lightning, lightningNo } from '../engine/topdown/render.js';
 import { createTitleArt, CLOUD_ORDER, FISH, ease, releaseTitleArt } from './title_art.js';
 
@@ -1312,7 +1313,7 @@ export function createTitleScene(canvas, o) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000 || 0);
     last = now;
-    if (document.hidden) return;
+    if (document.hidden || platformHeld()) return; // спрятана или площадка держит паузу (реклама при запуске)
     T += dt;
     update(dt);
     ctx.setTransform(1, 0, 0, 1, 0, 0);

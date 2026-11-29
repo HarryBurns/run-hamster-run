@@ -24,19 +24,14 @@ import { emit } from '../core/events.js';
 import { el, esc, fmtMoney } from '../core/util.js';
 import { makeCanvas } from '../core/draw.js';
 import { drawPortrait } from '../art/hamster.js';
-import {
-  resolveLook,
-  defaultLook,
-  startLook,
-  monthOfDay,
-  SEASON_OF_MONTH,
-} from '../data/index.js';
+import { resolveLook, defaultLook, startLook, monthOfDay, SEASON_OF_MONTH } from '../data/index.js';
 import { sfx, unlockAudio } from '../core/audio.js';
 import { openPanel, message } from '../ui/panel.js';
 import { downloadText, pickTextFile } from '../ui/files.js';
 import { nameInput } from '../ui/nameinput.js';
 import { createTitleScene } from './title_scene.js';
 import { installButton, onInstallChange, needMoveHint } from './install.js';
+import { CAN } from '../core/platform.js';
 
 export const GAME_NAME = 'Пушистая жизнь';
 const HOLD_MS = 1300; // сколько держать «Да, удалить»
@@ -144,7 +139,13 @@ export function openTitle({ start }) {
         }
       : { minutes: 12 * 60, weather: 'sun', force: 0, season: 'summer', look: lookOf(null) };
     if (formLook) env.look = formLook; // в форме новой игры выбрали «хомячок» или «хомяшка»
-    const key = JSON.stringify([env.minutes, env.weather, env.force, env.season, formLook ? formLook.beauty : s && s.look]);
+    const key = JSON.stringify([
+      env.minutes,
+      env.weather,
+      env.force,
+      env.season,
+      formLook ? formLook.beauty : s && s.look,
+    ]);
     if (scene && key === sceneKey) return scene.relayout();
     if (scene) scene.destroy();
     sceneKey = key;
@@ -317,8 +318,9 @@ export function openTitle({ start }) {
       };
       form.onEnter = () => b.click();
       menu.append(form.name, form.hint, form.who, b);
-      if (!games.length) {
+      if (!games.length && CAN.files) {
         // браузер стёр данные сайта, а игра была сохранена в файл — вернуть её можно прямо отсюда
+        // (на площадке, где файлы нельзя — Яндекс Игры, — кнопки нет: core/platform.js)
         const move = needMoveHint(); // приложение на iPhone и iPad: игры из Safari сюда сами не переходят
         const imp = el(
           'button',
@@ -477,12 +479,14 @@ export function openTitle({ start }) {
           card.append(portrait(g.look, 64), info, play, more);
           if (opened[g.id]) {
             const extra = el('div', 'g-extra');
-            const save = el('button', 'btn blue small g-save', '💾 Сохранить в файл');
-            save.onclick = () => {
-              sfx('tap');
-              saveToFile(g.id);
-            };
-            extra.appendChild(save);
+            if (CAN.files) {
+              const save = el('button', 'btn blue small g-save', '💾 Сохранить в файл');
+              save.onclick = () => {
+                sfx('tap');
+                saveToFile(g.id);
+              };
+              extra.appendChild(save);
+            }
             const rm = el('button', 'btn ghost small g-del', '🗑️ Удалить игру…');
             rm.onclick = () => {
               sfx('tap');
@@ -514,16 +518,23 @@ export function openTitle({ start }) {
               message({
                 title: 'Пока не открывается',
                 icon: '😿',
-                html: `<p class="center">Игру «${esc(l.name)}» всё ещё не получается открыть. Она по-прежнему лежит про запас.</p><p class="center muted">Для взрослых: сохраните её в файл (💾) — так она точно не пропадёт.</p>`,
+                html:
+                  `<p class="center">Игру «${esc(l.name)}» всё ещё не получается открыть. Она по-прежнему лежит про запас.</p>` +
+                  (CAN.files
+                    ? '<p class="center muted">Для взрослых: сохраните её в файл (💾) — так она точно не пропадёт.</p>'
+                    : ''),
               });
           };
-          const file = el('button', 'btn ghost small', '💾');
-          file.setAttribute('aria-label', 'Сохранить в файл');
-          file.onclick = () => {
-            sfx('tap');
-            saveToFile(l.id);
-          };
-          row.append(again, file);
+          row.append(again);
+          if (CAN.files) {
+            const file = el('button', 'btn ghost small', '💾');
+            file.setAttribute('aria-label', 'Сохранить в файл');
+            file.onclick = () => {
+              sfx('tap');
+              saveToFile(l.id);
+            };
+            row.append(file);
+          }
           spare.appendChild(row);
         }
         const tr = trashInfo();
@@ -548,16 +559,17 @@ export function openTitle({ start }) {
           spare.appendChild(row);
         }
         if (spare.children.length) body.appendChild(spare);
-        body.appendChild(
-          el(
-            'p',
-            'g-hint muted',
-            '<b>Для взрослых.</b> Игры хранятся в браузере. Safari на iPad может сам стереть данные сайта, если в игру не заходили около недели. Чтобы игра не пропала, сохраните её в файл: <b>⋯ → «Сохранить в файл»</b>. Вернуть — кнопкой «Загрузить из файла».',
-          ),
-        );
+        if (CAN.files)
+          body.appendChild(
+            el(
+              'p',
+              'g-hint muted',
+              '<b>Для взрослых.</b> Игры хранятся в браузере. Safari на iPad может сам стереть данные сайта, если в игру не заходили около недели. Чтобы игра не пропала, сохраните её в файл: <b>⋯ → «Сохранить в файл»</b>. Вернуть — кнопкой «Загрузить из файла».',
+            ),
+          );
       },
       foot: [
-        {
+        CAN.files && {
           text: '📂 Загрузить из файла',
           cls: 'blue',
           fn: (p) => askImport(p),

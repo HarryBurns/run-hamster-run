@@ -24,6 +24,7 @@ import { G, save, flush } from './state.js';
 import { setPos } from './actions.js';
 import { emit } from './events.js';
 import { initInput } from './input.js';
+import { onPlatformHold } from './platform.js';
 
 // ---------- сцены ----------
 /** Все сцены игры: имя → сцена. */
@@ -222,6 +223,7 @@ export function startLoop(cv, opts = {}) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) persist();
   });
+  onPlatformHold((on) => on && persist()); // площадка взяла паузу (реклама) — записать, вдруг игру закроют
   window.addEventListener('pagehide', persist);
   last = performance.now();
   requestAnimationFrame(frame);

@@ -83,6 +83,7 @@ export { openSettings } from './settings.js';
 export { showHelp } from './help.js';
 export { updateSound } from './soundscape.js';
 export { registerOffline, startInstallHint } from './install.js';
+export { pauseInfo } from './pause.js';
 
 /** Все функции занятий одним объектом (как прежний «export *»; одинаковых имён у занятий нет). */
 export const devAll = () =>
