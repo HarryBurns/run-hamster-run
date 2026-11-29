@@ -48,19 +48,17 @@ Canvas 2D, **без сборки и без зависимостей**. ~140 ты
 
 ## Проверки (Windows, эта машина)
 
-Без браузера, секунды — **гонять всегда перед коммитом**:
+Инструменты разработки — локально, через npm: `package.json` (Playwright, Prettier; версии закреплены), `node_modules/`
+в `.gitignore`. Сама игра по-прежнему без зависимостей — `package.json` нужен только для `dev/`. Первый раз:
+`npm install && npx playwright install chromium`.
 
-```bash
-node dev/deps.js          # слои и круговые импорты
-node dev/test_saves.js    # сохранения, миграции, несколько игр
-node dev/balance.js       # экономика
-node dev/gender_lint.js   # разметка рода
-# в ветке dev ещё: node dev/test_goals.js (порядок квестов), node dev/npc_check.js (расписания жителей, ~1 мин)
-```
+Без браузера, секунды — **гонять всегда перед коммитом**: `npm run check` (это `dev/deps.js` — слои и круговые импорты,
+`dev/test_saves.js` — сохранения, `dev/test_goals.js` — порядок квестов, `dev/balance.js` — экономика, `dev/gender_lint.js` —
+разметка рода). Расписания жителей — `npm run npc` (`dev/npc_check.js`, ~1 мин).
 
-С браузером (Playwright + Chromium; **на этой машине пока не установлен**: `npm i -g playwright && npx playwright install
-chromium`; скрипты делают `require('playwright')`, при глобальной установке может понадобиться `NODE_PATH` на глобальные
-модули npm). Сервер — `python -m http.server 8765` (здесь `python`, не `python3`), в фоне.
+С браузером: сервер — `npm run serve` (`python -m http.server 8765`; здесь `python`, не `python3`), в фоне.
+Prettier: `npx prettier --check <файлы>` — только по своим файлам (около 30 старых файлов отформатированы не по нему,
+массово не переформатировать).
 
 - `node dev/smoke.js http://localhost:8765 step:<тема>` — шаги одной темы (1–3 мин); темы — таблица в ARCHITECTURE, разд. 10.
 - Полный автотест — `SMOKE_SIZE=parallel node dev/smoke.js <url>` (~35 мин) — перед переносом в `main`.
