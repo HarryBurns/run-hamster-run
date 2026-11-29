@@ -142,7 +142,9 @@ module.exports = async function side(ctx) {
     }
     await page.keyboard.press('KeyE');
     r = await lift();
-    expect(r.lift && Math.abs(r.x - r.EX) < 1, 'стрелки во время поездки увели хомячка из кабины', r);
+    // поездка длится ~0,6 с; под нагрузкой (два браузера) нажатия могут кончиться уже после неё — тогда кабину
+    // стережёт watchLift (каждый кадр) и проверки после приезда (onFloor, этаж)
+    expect(!r.lift || Math.abs(r.x - r.EX) < 1, 'стрелки во время поездки увели хомячка из кабины', r);
     await untilStill('лифт не доехал после стрелок');
     r = await lift();
     onFloor(r, 'стрелки во время поездки');

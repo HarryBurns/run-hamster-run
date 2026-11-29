@@ -379,13 +379,20 @@ async function extra({ page, step, ev, wait, closeAll, hold }) {
           throw new Error('проверка: сломанный кадр');
         };
       });
-      await wait(1200);
+      // окно — после 30 сломанных кадров подряд (core/loop.js, FAIL_LIMIT): под нагрузкой и под затемнением (каждый
+      // третий кадр) это дольше секунды — ждём окно, а не фиксированную паузу
+      const shown = await L.until(() => /Что-то сломалось/.test(document.body.textContent), undefined, {
+        timeout: 6000,
+      }).then(
+        () => true,
+        () => false,
+      );
       await ev(() => {
         const sc = window.__dev.scenes.world;
         sc.draw = sc._draw;
         delete sc._draw;
       });
-      if (!(await page.locator('text=Что-то сломалось').count())) throw new Error('нет окна «Что-то сломалось»');
+      if (!shown) throw new Error('нет окна «Что-то сломалось»');
       await page.click('text=Домой 🏡');
       await wait(500);
       if ((await ev(() => window.__dev.sceneName)) !== 'villa') throw new Error('кнопка «Домой» не привела на виллу');
