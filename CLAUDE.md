@@ -24,7 +24,8 @@ Canvas 2D, **без сборки и без зависимостей**. ~140 ты
   `node dev/build.js <площадка>`. Всё, что нужно только площадке, — в `platforms/<площадка>/` (`platform.js` подменяет
   `js/core/platform.js`, `build.js` — правила страницы). ARCHITECTURE, раздел 37.
 - **Яндекс Игры** — `docs/YANDEX.md`: `npm run build:yandex`, `npm run smoke:yandex` (автотест сборки, поддельный SDK),
-  `npm run yandex:dev` (учебный SDK Яндекса). Своей рекламы и облачных сохранений нет (решение заказчика, 29 ноября).
+  `npm run yandex:dev` (учебный SDK Яндекса), `npm run promo:yandex` (обложки, скриншоты, видео → `dist/yandex-promo/`;
+  тексты для консоли — в `docs/YANDEX.md`). Своей рекламы и облачных сохранений нет (решение заказчика, 29 ноября).
 - Код игры о площадке знает только через `js/core/platform.js` (`CAN.install/files/links`, `platformHeld`, `setGameplay`…).
   Меняешь звук, паузу, заставку, мини-игры, «Мои игры», установку — проверь и `npm run smoke:yandex`.
 

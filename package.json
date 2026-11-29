@@ -10,6 +10,7 @@
     "format": "prettier --write \"js/**/*.js\" \"dev/**/*.js\" \"platforms/**/*.js\" sw.js",
     "build:yandex": "node dev/build.js yandex",
     "smoke:yandex": "node dev/build.js yandex && node dev/smoke_yandex.js",
+    "promo:yandex": "node dev/build.js yandex && node dev/promo.js",
     "yandex:dev": "node dev/build.js yandex && sdk-dev-proxy -p dist/yandex --dev-mode=true"
   },
   "devDependencies": {
