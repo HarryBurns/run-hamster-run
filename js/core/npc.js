@@ -64,7 +64,11 @@ export function npcPlan(id) {
 
 // ---------- удержания ----------
 const holds = () => G.npcHold || (G.npcHold = {});
-/** Действующее удержание жителя: { place, day, why: { причина: до какой минуты } } или null (истёкшие — убираются). */
+/**
+ * Действующее удержание жителя: { day, why: { причина: до какой минуты }, at: { причина: Place } } или null (истёкшие —
+ * убираются). Место у каждой причины своё: «идёт к выходу» держит его там, откуда он уходит, а «пора домой» (put)
+ * или «хомячок у него» (host) — там, куда его поставили.
+ */
 function heldOf(id) {
   const h = holds()[id],
     s = G.state;
@@ -82,17 +86,15 @@ const HOLDS = ['leaving', 'put', 'host', 'sit', 'talk'];
 const active = (h, why) => !!h && h.why[why] != null && G.state.minutes < h.why[why];
 /**
  * Удержать жителя там, где он сейчас (или в месте place): why — причина, until — до какой минуты игры (нет — пока
- * не снимут). Место запоминается при первом удержании: следующие причины его не меняют.
+ * не снимут). Без place место — то, где он сейчас (npcNow; уже удержан — там же, где держат).
  */
 export function holdNpc(id, why, { until = Infinity, place = null } = {}) {
   if (!G.state) return;
-  const h = heldOf(id);
-  if (h) h.why[why] = until;
-  else {
-    const p = place || npcNow(id);
-    if (!p) return;
-    holds()[id] = { place: p, day: G.state.day, why: { [why]: until } };
-  }
+  const p = place || npcNow(id);
+  if (!p) return;
+  const h = heldOf(id) || (holds()[id] = { day: G.state.day, why: {}, at: {} });
+  h.why[why] = until;
+  h.at[why] = p;
   holdVer++;
 }
 /** Снять удержание жителя по причине why (остальные причины остаются). */
@@ -100,6 +102,7 @@ export function releaseNpc(id, why) {
   const h = holds()[id];
   if (!h || !(why in h.why)) return;
   delete h.why[why];
+  delete h.at[why];
   if (!Object.keys(h.why).length) delete holds()[id];
   holdVer++;
 }
@@ -113,6 +116,11 @@ export function npcHeld(id) {
   const h = G.state ? heldOf(id) : null;
   return h ? HOLDS.find((w) => active(h, w)) || null : null;
 }
+/** Место самого важного действующего удержания (HOLDS), не считая skip; null — нет такого. */
+function heldPlace(h, skip) {
+  const w = HOLDS.find((q) => q !== skip && active(h, q));
+  return w ? h.at[w] : null;
+}
 
 /**
  * ГДЕ ЖИТЕЛЬ СЕЙЧАС (Place — data/schedule.js). Порядок: ещё идёт к выходу (его видно — он здесь) → в гостях
@@ -122,8 +130,9 @@ export function npcNow(id) {
   const plan = npcPlan(id);
   if (!plan) return null;
   if (id in nowCache) return nowCache[id];
-  const h = heldOf(id);
-  return (nowCache[id] = h && (active(h, 'leaving') || plan.rule !== 'guest') ? h.place : plan);
+  const h = heldOf(id),
+    held = h && (active(h, 'leaving') || plan.rule !== 'guest') ? heldPlace(h) : null;
+  return (nowCache[id] = held || plan);
 }
 /**
  * Где жителю ПОРА быть: как npcNow, но «ещё идёт к выходу» не в счёт. По нему сцена решает, уходить ему или
@@ -134,7 +143,7 @@ export function npcDue(id) {
   if (!plan) return null;
   const h = heldOf(id);
   if (!h || plan.rule === 'guest') return plan;
-  return HOLDS.some((w) => w !== 'leaving' && active(h, w)) ? h.place : plan;
+  return heldPlace(h, 'leaving') || plan;
 }
 /** Место жителя вида kind («как будто он дома»: 'home') по сегодняшнему состоянию — для удержаний. */
 export const npcPlaceAs = (id, kind, o = {}) => makePlace(id, context(), o.rule || kind, kind, o);

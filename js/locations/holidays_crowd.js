@@ -62,7 +62,7 @@ export function createCrowd() {
   /** Может ли житель праздновать сейчас. */
   const free = (n) => {
     const p = npcNow(n.id); // празднует ли он по общему правилу (core/npc.js): на сборище или «у своей двери»
-    return !!p && (p.act === 'fest' || p.act === 'greet') && !n.hidden && !n.inside && (!n.hold || n.hold.crowd);
+    return !!p && (p.act === 'fest' || p.act === 'greet') && n.state === 'present' && (!n.hold || n.hold.crowd);
   };
   /** Куда встать жителю (единицы мира). */
   function placeOf(sc, g, n, slot, total, t) {

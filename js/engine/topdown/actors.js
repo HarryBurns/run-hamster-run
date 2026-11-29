@@ -1,4 +1,4 @@
-// «Движок локаций»: движение по пути и ЖИТЕЛИ локации (гуляют возле своего места, вечером идут домой).
+// «Движок локаций»: движение по пути и ЖИТЕЛИ локации (гуляют возле своего места, уходят и приходят ногами).
 //
 // В описании локации:  actors: [{ npc, at: [x, y], home, act }]
 //   npc     кто (id из data/npcs.js)
@@ -7,18 +7,21 @@
 //   act     действие из реестра, когда хомячок подошёл (по умолчанию 'npc:<id>' — разговор)
 //   still   true — не гуляет, всегда на своём месте (русалочка на камне в воде — секретный пляж)
 //   roam    гуляет не дальше стольких клеток от at (по умолчанию 3.5) — чтобы не заходил за ёлки и дома
-// Где житель — одно правило для всех мест, npcPlace (core/queries.js; часы — VISIT и LAND_HOME в data/visits.js):
-//   на улице ('out') — гуляет возле своего места at (хозяин тайного места — у своего дела);
-//   дома ('home' — утром, вечером, позвал в гости, обедает; 'asleep' — спит) — идёт к своей двери и заходит: дошёл
-//   до двери — и на улице его нет, пока он дома (внутри его дома он есть — interiors/, when: npcAtHome);
-//   хомячок пришла в локацию (или вышла из его дома) — кто дома, тот уже внутри (settleResidents);
-//   в гостях у хомячка, в отеле — на улице его нет; праздник в городе — locations/holidays_crowd.js (n.hold);
-import { G, npcNow, questBadge, npcDress, npcRain } from '../../core/state.js';
+//   free    без расписания — всегда здесь (пробная локация)
+// ГДЕ житель — решает движок поведения жителей (core/npc.js: npcDue / npcNow; ARCHITECTURE, раздел 36), не локация:
+//   его место — эта локация (точка post — у своего места at, door — у своей двери, fest — праздник) — он здесь;
+//   другое место (свой дом, отель, в гостях у хомячка, другая локация) — его здесь нет.
+// КАК он приходит и уходит — автомат engine/presence.js: уходит ногами к двери своего дома или здания, куда идёт
+// (отель, дом хомячка), приходит оттуда же; пути нет — плавно тает и проявляется; вне кадра — сразу.
+// Праздник в городе — locations/holidays_crowd.js (n.hold); n.hold — житель занят своим, автомат его не трогает.
+import { G, npcDue, questBadge, npcDress, npcRain } from '../../core/state.js';
+import { DEV } from '../../core/dev.js';
 import { rnd, dist } from '../../core/util.js';
 import { ell } from '../../core/draw.js';
 import { NPC_BY_ID, npcLook } from '../../data/index.js';
 import { drawHamster, blinkAt } from '../../art/hamster.js';
 import { T, PS, OUT, SP, OBJECTS, tileOf, doorX } from './kinds.js';
+import { stepPresence, resetPresence, shown, watchPresence } from '../presence.js';
 
 /**
  * Сдвинуть ent ({ x, y, dir, path, moving, walkT }) по его пути. true — в этом шаге дошли до конца.
@@ -102,73 +105,114 @@ export function makeResidents(m) {
       wait: rnd(0, 3),
       walkT: 0,
       moving: false,
-      hidden: false,
-      inside: false, // позвал в гости и уже зашёл к себе домой
+      hidden: false, // не виден: его нет в этой локации (выводится из состояния автомата engine/presence.js)
+      // автомат прихода и ухода (engine/presence.js): state 'present' | 'leaving' | 'absent', fade 0…1 (прозрачность),
+      // place / away — место, где он здесь (или куда ушёл), exit — точка выхода, к которой он идёт
+      state: undefined,
+      fade: 1,
+      place: null,
+      away: null,
+      exit: null,
       hold: null, // занят своим: { draw(n, t) } — не гуляет, рисуется сам (присел на скамейку рядом с хомячком, этап 17а)
-      goingHome: false, // позвал в гости и идёт к своей двери
       lead: null, // { x, y } — вышел из дома вместе с хомячком и идёт туда по своим делам (walkOutWith)
     };
   });
 }
 
-/**
- * Где житель сейчас для этой локации — по его месту (npcNow, core/npc.js): 'out' — здесь, на улице; 'door' — здесь,
- * у своей двери (праздник); 'home' — у себя дома (идёт к своей двери и заходит); 'away' — в другом месте (в гостях
- * у хомячка, в отеле). Житель без расписания (free — пробная локация) — всегда 'out'.
- */
-const placeOf = (sc, n) => {
-  const p = n.def.free ? null : npcNow(n.id);
-  if (!p) return 'out';
-  if (p.scene === sc.name) return p.spot === 'door' ? 'door' : 'out';
-  return p.scene === p.house ? 'home' : 'away';
-};
-const atHome = (at) => at === 'home';
-const awayNow = (at) => at === 'away';
+const cellPx = (c) => ({ x: (c[0] + 0.5) * T, y: (c[1] + 0.5) * T });
 const cellDist = (n, c) => dist(n.x, n.y, (c[0] + 0.5) * T, (c[1] + 0.5) * T);
-
+/** Пора ли жителю быть в этой локации (и видимым). Житель без расписания (free — пробная локация) — всегда. */
+const dueHere = (sc, n, due) => (n.def.free ? true : !!due && due.scene === sc.name && due.visible);
+/** Клетка, у которой житель стоит в месте due: у своей двери (праздник) или у своего места. */
+const postOf = (n, due) => (due && due.spot === 'door' && n.home ? n.home : n.hang);
 /**
- * Расставить жителей по местам, когда хомячок входит в локацию (её здесь не было — могло пройти полдня, или она
- * только что вышла из его дома): кто дома — уже внутри (на улице его нет), на празднике у своей двери — у двери,
- * на улице — у своего места.
+ * Дверь, через которую житель уходит в место p (или приходит из него), — точка мира или null: его дом — своя дверь;
+ * здание этой локации (отель, дом хомячка — p.outdoor.where) — дверь здания.
  */
-export function settleResidents(sc) {
-  for (const n of sc.npcs) {
-    if (!n.home) continue;
-    const at = placeOf(sc, n);
-    n.inside = atHome(at);
-    n.goingHome = false;
-    const c = (n.inside && !n.def.still) || at === 'door' ? n.home : n.hang; // still — всегда на своём месте
-    if (cellDist(n, c) <= T * ((n.def.roam || 3.5) + 0.5)) continue; // уже рядом — пусть стоит, где стоял
-    n.x = (c[0] + 0.5) * T;
-    n.y = (c[1] + 0.5) * T;
+function doorFor(sc, n, p) {
+  if (!p) return null;
+  if (p.scene === p.house && n.home) return cellPx(n.home);
+  const o = p.outdoor,
+    b = o && o.scene === sc.name ? sc.map.bById[o.where] : null;
+  return b ? sc.map.doorPx(b) : null;
+}
+/** В кадре ли житель (с запасом в полфигуры). */
+function inView(sc, n) {
+  const v = sc.cam.visible(70);
+  return n.x > v.x0 && n.x < v.x1 && n.y > v.y0 && n.y < v.y1 + 110;
+}
+/** Что умеет локация для автомата прихода и ухода (engine/presence.js). */
+function presenceEnv(sc) {
+  const m = sc.map;
+  const put = (n, c) => {
+    n.x = c.x;
+    n.y = c.y;
     n.path = [];
     n.moving = false;
-  }
+  };
+  return {
+    snap(n, due) {
+      n.exit = null;
+      // уже рядом со своим местом — пусть стоит, где стоял
+      const c = postOf(n, due);
+      if (cellDist(n, c) > T * ((n.def.roam || 3.5) + 0.5)) put(n, cellPx(c));
+    },
+    enter(n, due, from) {
+      n.exit = null;
+      n.lead = null;
+      n.wait = 0.3;
+      const d = n.def.still ? null : doorFor(sc, n, from);
+      put(n, d || cellPx(postOf(n, due)));
+      return !!d;
+    },
+    exit(n, due) {
+      const d = n.def.still ? null : doorFor(sc, n, due);
+      n.exit = d;
+      n.lead = null;
+      return !!d && m.route(n, d.x, d.y, false, m.dry) && n.path.length > 0;
+    },
+    arrived: (n) => !!n.exit && !n.path.length && dist(n.x, n.y, n.exit.x, n.exit.y) < T * 1.2,
+    inView: (n) => inView(sc, n),
+    back(n) {
+      n.exit = null;
+      n.path = [];
+      n.wait = 0.3;
+    },
+  };
 }
 
-/** Шаг логики жителей: кто спрятан, кто идёт, кому пора выбрать новую точку. */
+/**
+ * Хомячок входит в локацию (её здесь не было — могло пройти полдня, или она только что вышла из чьего-то дома):
+ * автомат забывает расстановку — в первом кадре все встают по местам сразу, без прогулок.
+ */
+export function settleResidents(sc) {
+  resetPresence(sc.npcs);
+  for (const n of sc.npcs) n.exit = null;
+  updateResidents(sc, 0);
+}
+
+/** Шаг логики жителей: кто здесь, кто приходит и уходит, кто идёт, кому пора выбрать новую точку. */
 export function updateResidents(sc, dt) {
-  const m = sc.map;
+  const m = sc.map,
+    env = presenceEnv(sc);
   for (const n of sc.npcs) {
-    // дома (утро, вечер, позвал в гости, обедает): идёт домой, у двери «заходит» — и на улице его нет, пока он дома
-    const at = placeOf(sc, n),
-      waits = !!n.home && atHome(at);
-    if (!waits) n.inside = n.goingHome = false;
-    else if (!n.inside && (n.def.still || cellDist(n, n.home) < T * 1.2)) n.inside = true;
-    n.hidden = awayNow(at) || n.inside || (atHome(at) && !n.home);
     // hold — житель занят своим (присел рядом с хомячком на скамейку — features/relax.js, празднует —
-    // locations/holidays_crowd.js): стоит на месте или его водят там
+    // locations/holidays_crowd.js): стоит на месте или его водят там, автомат его не трогает
+    if (!n.hold || n.state === undefined) {
+      const due = n.def.free ? null : npcDue(n.id);
+      stepPresence(n, due, dueHere(sc, n, due), env, dt);
+    }
+    n.hidden = !shown(n);
     if (n.hidden || G.modal || n.def.still || n.hold) continue;
-    if (n.path.length) {
-      if (moveAlong(m, n, 90, dt) && n.goingHome) n.inside = true; // дошёл до своей двери
+    if (n.state === 'leaving' || n.path.length) {
+      if (n.path.length) moveAlong(m, n, 90, dt);
       continue;
     }
-    if (waits) n.wait = Math.min(n.wait, 0.8); // домой не мешкает
     n.wait -= dt;
     if (n.wait > 0) continue;
     n.wait = rnd(2.5, 7);
     // вышел от хомячка по своим делам (walkOutWith): идёт туда; дошёл (или пути нет) — дальше гуляет как обычно
-    if (n.lead && !waits && at === 'out') {
+    if (n.lead) {
       if (
         dist(n.x, n.y, n.lead.x, n.lead.y) < T * 1.5 ||
         !m.route(n, n.lead.x, n.lead.y, false, m.dry) ||
@@ -177,22 +221,42 @@ export function updateResidents(sc, dt) {
         n.lead = null;
       continue;
     }
-    n.lead = null;
-    const [ax, ay] = waits || (at === 'door' && n.home) ? n.home : n.hang;
-    const roam = n.def.roam || 3.5,
-      far = waits || dist(n.x, n.y, (ax + 0.5) * T, (ay + 0.5) * T) > T * (roam + 0.5);
+    const [ax, ay] = postOf(n, n.place),
+      roam = n.def.roam || 3.5,
+      far = dist(n.x, n.y, (ax + 0.5) * T, (ay + 0.5) * T) > T * (roam + 0.5);
     const tx = far ? ax : tileOf(n.x) + Math.round(rnd(-2, 2)),
       ty = far ? ay : tileOf(n.y) + Math.round(rnd(-2, 2));
     if (!far && dist((tx + 0.5) * T, (ty + 0.5) * T, (ax + 0.5) * T, (ay + 0.5) * T) > T * roam) continue;
     const k = m.kindAt(tx, ty);
     if (k && k.wet) continue;
-    const ok = m.route(n, (tx + 0.5) * T, (ty + 0.5) * T, false, m.dry);
-    if (waits) {
-      // пути до двери нет (или уже пришёл) — не стоять же на улице весь день
-      if (ok && n.path.length) n.goingHome = true;
-      else n.inside = true;
-    }
+    m.route(n, (tx + 0.5) * T, (ty + 0.5) * T, false, m.dry);
   }
+  if (DEV && dt > 0) watchResidents(sc, dt);
+}
+/** Сторож «никто не исчез на глазах» (engine/presence.js) — только в отладочном режиме, для автотеста. */
+function watchResidents(sc, dt) {
+  const doors = [];
+  for (const n of sc.npcs) {
+    if (n.home) doors.push(cellPx(n.home));
+    if (n.exit) doors.push(n.exit);
+  }
+  for (const b of sc.map.buildings) doors.push(sc.map.doorPx(b));
+  const near = (n, q) => dist(n.x, n.y, q.x, q.y) < T * 1.6;
+  watchPresence(
+    sc.name,
+    sc.npcs.map((n) => ({
+      key: n.id,
+      id: n.id,
+      x: n.x,
+      y: n.y,
+      shown: residentOn(n),
+      alpha: n.fade,
+      inView: inView(sc, n),
+      atDoor: doors.some((d) => near(n, d)) || near(n, sc.p),
+    })),
+    dt,
+    T * 2.5,
+  );
 }
 
 /**
@@ -214,8 +278,9 @@ export function walkOutWith(sc, id, to = null) {
   n.x = p.x + spot[0];
   n.y = p.y + spot[1];
   n.dir = spot[0] < 0 ? 1 : -1;
-  n.inside = n.goingHome = n.moving = false;
+  n.moving = false;
   n.path = [];
+  n.exit = null;
   n.wait = 0.5; // постоял рядом — и пошёл
   n.lead = to ? { x: to.x, y: to.y } : null;
   return true;
@@ -224,8 +289,7 @@ export function walkOutWith(sc, id, to = null) {
 /** Под пальцем ли житель (точка мира w). */
 /** На месте ли житель — виден и можно подойти (hold.off — занят вдали от своего места: русалочка уплыла с камня). */
 export const residentOn = (n) => !n.hidden && !(n.hold && n.hold.off);
-export const hitResident = (n, w) =>
-  residentOn(n) && Math.abs(w.x - n.x) < 30 && w.y > n.y - 70 && w.y < n.y + 14;
+export const hitResident = (n, w) => residentOn(n) && Math.abs(w.x - n.x) < 30 && w.y > n.y - 70 && w.y < n.y + 14;
 
 // Житель из кэша спрайтов. Вместо плавной анимации — готовые кадры: 8 кадров шага или 4 кадра «дыхания»,
 // глаза открыты или закрыты (моргание), смотрит влево или вправо. Игрок рисуется «вживую» (render.js).

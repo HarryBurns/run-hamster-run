@@ -52,7 +52,16 @@ import { geometry, drawSky, drawHouseGround, drawHouseStill, drawHouseLive, hous
 import { LayerCache } from './cache.js';
 import { buildFixtures } from './fixtures.js';
 import { hitItem, useItem, drawItems, isParty, SEAT_H } from './items.js';
-import { makeResidents, syncGuests, actorHappy, hitActor, updateActors, drawActors, actorHere } from './actors.js';
+import {
+  makeResidents,
+  syncGuests,
+  actorHappy,
+  hitActor,
+  updateActors,
+  drawActors,
+  actorHere,
+  settleActors,
+} from './actors.js';
 import { setDecor, decorDown, decorMove, decorUp } from './decor.js';
 import { drawLight } from './light.js';
 
@@ -232,6 +241,7 @@ export function createSideScene(desc0) {
       syncGuests(sc);
       setDecor(sc, false);
       snapCam();
+      settleActors(sc);
       sub.off();
       sub.on('guests', () => syncGuests(sc));
       sub.on('guestHappy', ({ id }) => actorHappy(sc, id));
@@ -248,6 +258,7 @@ export function createSideScene(desc0) {
     },
     leave() {
       setDecor(sc, false);
+      settleActors(sc, false);
       sub.off();
       // кэш неподвижного — только у текущего дома: домов много (с этапа 13 — ещё дома тайных мест и номера отеля),
       // и если каждый держит свои канвы, память браузера кончается (на планшете и в автотесте вкладка падала)

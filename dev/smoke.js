@@ -39,6 +39,7 @@
 //  первое открытие без игр (пустая игра) — dev/smoke_phantom.js:  node dev/smoke.js <url> "step:первое открытие";
 //  «Погода по всему миру» — dev/smoke_weather.js:  node dev/smoke.js <url> "step:погода:"
 //  одно правило «где житель сейчас» — dev/smoke_where.js:  node dev/smoke.js <url> "step:где житель:";
+//  как житель приходит и уходит (ногами, не «щелчком») — dev/smoke_presence.js:  node dev/smoke.js <url> "step:жители:";
 //  мелочи после «виллы» (небо террасы, торт на столе) — dev/smoke_vlfix.js:  node dev/smoke.js <url> "step:после виллы";
 //  баги заказчика 20 ноября (гости, пауза, Esc, горка…) — dev/smoke_cust20.js:  node dev/smoke.js <url> "step:заказчик 20:";
 //  вкладки окон в несколько строк — dev/smoke_tabs.js:  node dev/smoke.js <url> step:вкладки;
@@ -107,6 +108,7 @@ const tabsSteps = require('./smoke_tabs.js'); // вкладки окон: в н�
 const toastsSteps = require('./smoke_toasts.js'); // подсказки вверху: по длине текста, придержать мышью, убрать нажатием, не копятся
 const p20 = require('./smoke_p20.js'); // «Замечено в пачке 20 ноября»: аниматор в дождь, столик, телевизор, заставка, спиной, рамки ART
 const homSteps = require('./smoke_hom.js'); // решения заказчика 20 ноября: «хомяшка», белая майка, показ мод по шкафу, звёздочка к жителю в отеле
+const presenceSteps = require('./smoke_presence.js'); // жители приходят и уходят ногами, в кадре не пропадают «щелчком»
 const goalSteps = require('./smoke_goals.js'); // квесты и звёздочка: один активный квест, «⭐ Веди меня», «⭐ Покажи дорогу!», следующий по порядку, сторож
 const holidays = require('./smoke_holidays.js'); // П.13: праздники — Новый год, Рождество, Китайский Новый год, Масленица
 
@@ -1655,6 +1657,15 @@ const runParallel = () => {
           .evaluate(() => (window.__dev && window.__dev.goal ? window.__dev.goal.jumps() : []))
           .catch(() => []);
         if (jumps.length) throw new Error('звёздочка сменила квест сама: ' + jumps.join('; '));
+        // сторож жителей: в кадре житель не пропадает и не появляется «щелчком» (js/engine/presence.js)
+        const pops = await page
+          .evaluate(() => (window.__dev && window.__dev.npc && window.__dev.npc.pops ? window.__dev.npc.pops() : []))
+          .catch(() => []);
+        if (pops.length)
+          throw new Error(
+            'житель на глазах ' +
+              pops.map((q) => `${q.kind}: ${q.id} в «${q.scene}» (${q.x}, ${q.y}) в ${q.minutes} мин`).join('; '),
+          );
       } catch (e) {
         // строка шага в dev/*.js, где упало (с SMOKE_VERBOSE) — чтобы не перезапускать ради неё
         const lines = (e.stack || '').split('\n');
@@ -2953,6 +2964,7 @@ const runParallel = () => {
     await p20({ page, step: (n, f, o) => step(n, f, { ...o, extra: true }), ev, wait, closeAll });
     await homSteps({ page, step: (n, f, o) => step(n, f, { ...o, extra: true }), ev, wait, closeAll });
     await goalSteps({ page, step: (n, f, o) => step(n, f, { ...o, extra: true }), ev, wait, closeAll });
+    await presenceSteps({ page, step: (n, f, o) => step(n, f, { ...o, extra: true }), ev, wait, closeAll });
     await buildSteps({ page, step: (n, f, o) => step(n, f, { ...o, extra: true }), ev, wait, closeAll });
     await pwa({ page, step: (n, f, o) => step(n, f, { ...o, extra: true }), ev, wait, closeAll });
     await estate({ page, step: (n, f, o) => step(n, f, { ...o, extra: true, estate: true }), ev, wait, closeAll });

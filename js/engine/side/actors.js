@@ -10,17 +10,22 @@
 //                                                                 тогда, когда его место сейчас (npcNow, core/npc.js) —
 //                                                                 эта сцена и эта точка; free: true — всегда здесь
 //                                                                 (пробный дом)
+// Жилец приходит и уходит через автомат engine/presence.js: на этаже двери — ногами от двери и к двери дома (desc.door),
+// в другое место того же дома (спать, на другой этаж отеля) или без двери на этаже — плавно тает и проявляется.
+// Гости (приглашённые) и free — всегда здесь, автомат их не трогает.
 // У гостя действие всегда 'guest:<житель>'.
 // Гость может нести что-то в лапках: g.carry = { c, c2, give } — коробочка с лентой (подарок на «Год в городе»,
 // рассада во вводном задании). give = { x, y, a } — коробочку вручают: она летит дугой к точке (x, y), a — 0…1
 // (двигает тот, кто вручает: features/holidays_bday.js, features/welcome.js).
-import { G, questBadge, npcDress, npcNow } from '../../core/state.js';
+import { G, questBadge, npcDress, npcDue, npcNow } from '../../core/state.js';
+import { DEV } from '../../core/dev.js';
 import { rnd } from '../../core/util.js';
 import { fillRR, ell } from '../../core/draw.js';
 import { sfx } from '../../core/audio.js';
 import { NPC_BY_ID, npcLook } from '../../data/index.js';
 import { drawHamster, blinkAt } from '../../art/hamster.js';
 import { OUT, HS } from './rooms.js';
+import { stepPresence, resetPresence, shown, watchPresence } from '../presence.js';
 
 /** Жильцы из описания дома — создаются один раз. */
 export function makeResidents(desc) {
@@ -29,8 +34,13 @@ export function makeResidents(desc) {
     act: a.act || 'npc:' + a.npc,
     ph: 1 + i * 2.3,
     x: a.x,
+    x0: a.x, // его место на этаже
     f: a.f || 0,
     tx: a.x,
+    state: undefined, // автомат прихода и ухода (engine/presence.js): 'present' | 'leaving' | 'absent'
+    fade: 1,
+    place: null,
+    away: null,
     wait: 1,
     dir: 1,
     walkT: 0,
@@ -41,14 +51,64 @@ export function makeResidents(desc) {
     free: !!a.free,
   }));
 }
-/** Пора ли жильцу быть здесь: его место сейчас (npcNow) — эта сцена и эта точка, и его видно. */
-function due(g) {
-  if (g.guest || g.free) return true;
-  const p = npcNow(g.id);
-  return !p || (p.scene === g.scene && p.spot === g.spot && p.visible);
+/** Пора ли жильцу быть здесь: его место (npcDue) — эта сцена и эта точка, и его видно. */
+const dueHere = (g, p) => !p || (p.scene === g.scene && p.spot === g.spot && p.visible);
+/**
+ * Здесь ли сейчас жилец: виден — пришёл, стоит или ещё уходит (g.hide — едет в лифте, его не видно). В доме, где
+ * хомячка нет (автомат там не идёт), — по правилу: его место сейчас (npcNow) — эта сцена и эта точка.
+ */
+export const actorHere = (g) =>
+  !g.hide && (g.guest || g.free || (g.state === undefined ? dueHere(g, npcNow(g.id)) : shown(g)));
+const door = (sc) => sc.desc.door || { f: 0, x: 100 };
+/** В кадре ли жилец. */
+function inView(sc, g) {
+  const v = sc.cam.visible(60),
+    y = sc.geo.fy(g.f);
+  return g.x > v.x0 && g.x < v.x1 && y > v.y0 && y - 130 < v.y1;
 }
-/** Здесь ли сейчас жилец (g.hide — едет в лифте, его не видно). */
-export const actorHere = (g) => !g.hide && due(g);
+/** Что умеет дом для автомата прихода и ухода (engine/presence.js). */
+function presenceEnv(sc) {
+  const d = door(sc);
+  // ногами — только на этаже двери и только в другое место (не «лёг спать в этом же доме»)
+  const byDoor = (g, p) => !!p && p.scene !== g.scene && g.f === d.f;
+  return {
+    snap(g) {
+      g.x = g.tx = g.x0;
+      g.moving = false;
+    },
+    enter(g, p, from) {
+      g.wait = 0;
+      g.tx = g.x0;
+      g.moving = false;
+      if (byDoor(g, from)) {
+        g.x = d.x;
+        return true;
+      }
+      g.x = g.x0;
+      return false;
+    },
+    exit(g, p) {
+      if (!byDoor(g, p)) return false;
+      g.tx = d.x;
+      g.wait = 0;
+      return true;
+    },
+    arrived: (g) => Math.abs(g.x - d.x) < 4,
+    inView: (g) => inView(sc, g),
+    back(g) {
+      g.tx = g.x;
+      g.wait = 0.3;
+    },
+  };
+}
+/**
+ * Хомячок вошла в дом (first — true) или ушла из него: автомат забывает расстановку — при входе в первом кадре все
+ * жильцы встают по местам сразу, а пока её нет, кто здесь — решает правило (actorHere).
+ */
+export function settleActors(sc, first = true) {
+  resetPresence(sc.actors.filter((g) => !g.guest && !g.free));
+  if (first) updateActors(sc, 0);
+}
 
 /**
  * Привести гостей в соответствие со списком в сохранении: ушедших убрать, новых впустить.
@@ -98,12 +158,25 @@ export function hitActor(sc, wx, wy) {
   return null;
 }
 
-/** Хомячки бродят по своему этажу: постоят — и идут в новую точку. */
+/**
+ * Жильцы приходят и уходят (автомат engine/presence.js), хомячки бродят по своему этажу: постоят — и идут в новую
+ * точку. У жильца несколько мест в одном доме (аниматор отеля: терраса или холл) — в новом месте он появляется,
+ * только когда ушёл из прежнего.
+ */
 export function updateActors(sc, dt) {
+  const env = presenceEnv(sc);
+  for (const g of sc.actors) {
+    if (g.guest || g.free) continue;
+    const p = npcDue(g.id),
+      twin = sc.actors.some((q) => q !== g && q.id === g.id && !q.guest && shown(q));
+    stepPresence(g, p, dueHere(g, p) && !twin, env, dt);
+  }
   for (const g of sc.actors) {
     if (g.happy > 0) g.happy -= dt;
-    if (!g.roam || !actorHere(g)) continue;
-    if (g.wait > 0) {
+    if (!actorHere(g) || G.modal) continue;
+    const leaving = g.state === 'leaving';
+    if (!leaving && !g.roam && g.x === g.tx) continue;
+    if (g.wait > 0 && !leaving) {
       g.wait -= dt;
       continue;
     }
@@ -111,9 +184,10 @@ export function updateActors(sc, dt) {
       step = 120 * dt;
     if (Math.abs(dx) <= step) {
       g.x = g.tx;
+      g.moving = false;
+      if (leaving || !g.roam) continue;
       g.wait = rnd(2, 6);
       g.tx = rnd(g.roam[0], g.roam[1]);
-      g.moving = false;
     } else {
       g.x += Math.sign(dx) * step;
       g.dir = Math.sign(dx);
@@ -121,6 +195,27 @@ export function updateActors(sc, dt) {
       g.moving = true;
     }
   }
+  if (DEV && dt > 0) watchActors(sc, dt);
+}
+/** Сторож «никто не исчез на глазах» (engine/presence.js) — только в отладочном режиме, для автотеста. */
+function watchActors(sc, dt) {
+  const d = door(sc);
+  watchPresence(
+    sc.name,
+    sc.actors
+      .filter((g) => !g.guest && !g.free)
+      .map((g) => ({
+        key: g.id + ':' + g.spot,
+        id: g.id,
+        x: g.x,
+        y: sc.geo.fy(g.f),
+        shown: actorHere(g),
+        alpha: g.fade,
+        inView: inView(sc, g),
+        atDoor: g.f === d.f && Math.abs(g.x - d.x) < 60,
+      })),
+    dt,
+  );
 }
 
 /** Коробочка с лентой и бантиком: центр (x, y), k — размер; b.c — коробка, b.c2 — лента; b.kind 'pot' — рассада в горшочке. */
@@ -156,7 +251,10 @@ export function drawActors(ctx, sc, t) {
     const n = NPC_BY_ID[g.id];
     if (!n || !actorHere(g)) continue;
     const y = sc.geo.fy(g.f),
-      s = HS * (n.small ? 0.78 : 1);
+      s = HS * (n.small ? 0.78 : 1),
+      fade = g.guest || g.free ? 1 : Math.max(0, Math.min(1, g.fade));
+    // приходит или уходит, а ногами нельзя — плавно проявляется или тает (engine/presence.js)
+    if (fade < 1) ctx.globalAlpha = fade;
     if (g.happy > 0 || !sc.sprite) {
       drawHamster(ctx, g.x, y, s, npcLook(g.id, fest), {
         time: t + g.ph,
@@ -231,5 +329,6 @@ export function drawActors(ctx, sc, t) {
       ctx.fillStyle = OUT;
       ctx.fillText(mark, g.x, by + 1.5);
     }
+    if (fade < 1) ctx.globalAlpha = 1;
   }
 }

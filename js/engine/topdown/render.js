@@ -740,6 +740,9 @@ export function drawFrame(ctx, sc) {
       }
       case K_NPC: {
         const nd = NPC_BY_ID[v.id];
+        // приходит или уходит, а ногами нельзя — плавно проявляется или тает (engine/presence.js)
+        const fade = v.fade < 1 ? Math.max(0, v.fade) : 1;
+        if (fade < 1) ctx.globalAlpha = fade;
         drawResident(v, t);
         drawBadge(v, t); // «!» или «?» над головой — журнал заданий
         if (dist(v.x, v.y, p.x, p.y) < T * 3.2) {
@@ -754,6 +757,7 @@ export function drawFrame(ctx, sc) {
             'rgba(255,255,255,.92)',
           );
         }
+        if (fade < 1) ctx.globalAlpha = 1;
         break;
       }
       case K_THING:

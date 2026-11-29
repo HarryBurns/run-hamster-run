@@ -220,7 +220,7 @@ function tryJoin(c) {
     a = anchorOf(free.o, seatOf(free.o).spots[free.spot]);
   if (!canStand(m.dry, a.x, a.y)) return;
   const near = sc.npcs
-    .filter((n) => !n.hidden && !n.hold && !n.goingHome && !n.inside && !n.def.still)
+    .filter((n) => n.state === 'present' && n.fade >= 1 && !n.hold && !n.def.still)
     .map((n) => ({ n, d: dist(n.x, n.y, a.x, a.y) }))
     .filter((q) => q.d < RELAX.joinFrom * T)
     .sort((q1, q2) => q1.d - q2.d);

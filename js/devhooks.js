@@ -29,6 +29,7 @@ import * as topdown from './engine/topdown/index.js';
 import { pixStats } from './core/pixcache.js';
 import { weatherNow, weatherAt, forecast } from './core/queries.js';
 import * as npc from './core/npc.js';
+import { pops as presencePops } from './engine/presence.js';
 import { devGames, devToasts } from './core/dev.js';
 import { PLANTS, hasFruit, plantInSeason, gather } from './locations/common/plants.js';
 import * as Tower from './interiors/tower.js';
@@ -267,6 +268,8 @@ export function installDevHooks({ F }) {
      * npc.plan(id) — по расписанию без удержаний, npc.in('hotel') — кто в сцене, npc.table(id) — его день строками,
      * npc.put(id, вид, { until }) — отладочное удержание: поставить жителя в место вида 'home' | 'post' | 'pool' |
      * 'room' | 'door' (вместо перебора дней в автотесте), npc.free(id) — снять его.
+     * npc.pops() — «щелчки», замеченные сторожем engine/presence.js с прошлого вызова (житель в кадре пропал, появился
+     * не у двери или перепрыгнул); список при этом очищается. npc.state(id) — состояние автомата у жителя этой сцены.
      */
     npc: {
       now: npc.npcNow,
@@ -282,6 +285,12 @@ export function installDevHooks({ F }) {
         return npc.npcNow(id);
       },
       free: (id) => npc.releaseNpc(id, 'put'),
+      pops: () => presencePops.splice(0),
+      state(id) {
+        const sc = loop.scene();
+        const a = sc && (sc.npcs || sc.actors || []).find((q) => q.id === id && !q.guest && q.state !== 'absent');
+        return a ? { state: a.state, fade: a.fade, x: Math.round(a.x), y: Math.round(a.y || 0) } : null;
+      },
       table(id) {
         const hhmm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
         return npc
